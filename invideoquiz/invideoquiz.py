@@ -7,6 +7,8 @@ import json
 import os
 from html import escape
 
+from django.utils.html import format_html, json_script
+
 from xblock.core import XBlock
 from xblock.fields import Scope
 from xblock.fields import String
@@ -608,15 +610,12 @@ class InVideoQuizXBlock(StudioEditableXBlockMixin, XBlock):
             context={
                 'video_id': self.video_id,
                 'user_mode': self.user_mode,
+                'config': json_script({
+                    'timemap': parse_timemap_field(self.timemap),
+                    'jumpBack': parse_jump_back_field(self.jump_back),
+                }),
             },
         )
-        config = get_resource_string('js/src/config.js')
-        config = config.format(
-            video_id=json.dumps(self.video_id),
-            timemap=json.dumps(parse_timemap_field(self.timemap)),
-            jump_back=json.dumps(parse_jump_back_field(self.jump_back)),
-        )
-        fragment.add_javascript(config)
         return fragment
 
     @property
@@ -682,9 +681,7 @@ class InVideoQuizXBlock(StudioEditableXBlockMixin, XBlock):
             for key in self.editable_fields
         }
         html_source = get_resource_string(path_html)
-        html_source = html_source.format(
-            **context
-        )
+        html_source = format_html(html_source, **context)
         fragment = Fragment(html_source)
         for path in paths_css:
             url = self.get_resource_url(path)

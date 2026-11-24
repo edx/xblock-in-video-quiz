@@ -1,6 +1,7 @@
 """Tests for InVideoQuizXBlock views and field parsing."""
 
 import json
+import re
 from unittest.mock import Mock, MagicMock
 
 from invideoquiz.invideoquiz import (
@@ -295,8 +296,13 @@ class TestAuthorView:
 
 class TestStudentViewConfig:
     @staticmethod
-    def _config_javascript(fragment):
-        return fragment.foot_html()
+    def _config(fragment):
+        match = re.search(
+            r'<script type="application/json">(.*?)</script>',
+            fragment.content,
+            re.DOTALL,
+        )
+        return json.loads(match.group(1))
 
     def test_config_includes_legacy_timemap_and_per_problem_jump_back(self):
         block = _make_block(
@@ -305,11 +311,11 @@ class TestStudentViewConfig:
             jump_back='{"problem-1": "1:29", "problem-2": "1:45"}',
         )
         fragment = block.student_view()
-        javascript = self._config_javascript(fragment)
-        assert 'video-123' in javascript
-        assert 'problem-1' in javascript
-        assert '1:45' in javascript
-        assert '1:30' in javascript
+        assert 'data-videoid="video-123"' in fragment.content
+        assert self._config(fragment) == {
+            'timemap': {'1:30': ['problem-1', 'problem-2']},
+            'jumpBack': {'problem-1': '1:29', 'problem-2': '1:45'},
+        }
 
     def test_config_supports_legacy_global_jump_back_string(self):
         block = _make_block(
@@ -318,9 +324,7 @@ class TestStudentViewConfig:
             jump_back='1:29',
         )
         fragment = block.student_view()
-        javascript = self._config_javascript(fragment)
-        assert 'jumpBack' in javascript
-        assert '1:29' in javascript
+        assert self._config(fragment)['jumpBack'] == '1:29'
 
     def test_config_handles_empty_jump_back(self):
         block = _make_block(
@@ -329,9 +333,10 @@ class TestStudentViewConfig:
             jump_back='',
         )
         fragment = block.student_view()
-        javascript = self._config_javascript(fragment)
-        assert 'jumpBack' in javascript
-        assert 'timemap' in javascript
+        assert self._config(fragment) == {
+            'timemap': {'1:30': 'problem-1'},
+            'jumpBack': {},
+        }
 
     def test_config_timemap_is_valid_json_object_literal(self):
         block = _make_block(
@@ -340,10 +345,4 @@ class TestStudentViewConfig:
             jump_back='{}',
         )
         fragment = block.student_view()
-        javascript = self._config_javascript(fragment)
-        timemap_line = next(
-            line for line in javascript.splitlines() if 'timemap:' in line
-        )
-        timemap_json = timemap_line.split('timemap:', 1)[1].strip().rstrip(',')
-        parsed = json.loads(timemap_json)
-        assert parsed == {'1:30': ['a', 'b']}
+        assert self._config(fragment)['timemap'] == {'1:30': ['a', 'b']}
